@@ -15,7 +15,7 @@
   --bg: #f6f6f3; --surface: #ffffff; --surface-2: #f0f0ec; --fg: #1b1b19; --muted: #696964; --faint: #9a9a94;
   --border: #e3e3de; --accent: #2457d6;
   --good: #15803d; --good-soft: #e5f3e9; --mid: #a15c07; --mid-soft: #fbf0dc; --weak: #c81e1e; --weak-soft: #fde8e8; --na: #8a8a84; --na-soft: #eeeeea;
-  --hu: #d97706; --btp: #0d9488; --mhf: #7c3aed;
+  --hu: #d97706; --btp: #0d9488; --mhf: #7c3aed; --imd: #db2777;
   --radius: 12px;
   color-scheme: light;
 }
@@ -24,7 +24,7 @@
     --bg: #121212; --surface: #1b1b1b; --surface-2: #242424; --fg: #f1f1ee; --muted: #a4a49f; --faint: #73736e;
     --border: #2e2e2c; --accent: #7aa7ff;
     --good: #4ade80; --good-soft: #16291d; --mid: #fbbf24; --mid-soft: #2f2612; --weak: #f87171; --weak-soft: #3a1818; --na: #8a8a84; --na-soft: #272725;
-    --hu: #fbbf24; --btp: #2dd4bf; --mhf: #c084fc;
+    --hu: #fbbf24; --btp: #2dd4bf; --mhf: #c084fc; --imd: #f472b6;
     color-scheme: dark;
   }
 }
@@ -57,6 +57,7 @@ h1 { font-size: 24px; letter-spacing: -0.02em; margin: 0; font-weight: 700; line
 .kpi .big small { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 5px; letter-spacing: 0; }
 .kpi .row { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12.5px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
 .kpi .row b { color: var(--fg); font-weight: 600; }
+.kpi-note { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
 .delta { font-size: 13px; font-weight: 600; margin-left: 6px; letter-spacing: 0; }
 .delta.up { color: var(--good); }
 .delta.down { color: var(--weak); }
@@ -189,7 +190,7 @@ footer { color: var(--faint); font-size: 12px; padding: 0 0 40px; }
     <div class="title-row">
       <div>
         <h1>유튜브 3채널 피드백</h1>
-        <div class="sub">History Unburied · Brand Turning Points · Machine History Files</div>
+        <div class="sub" id="chSub">Epidemic Sound 세이프리스트 채널</div>
       </div>
       <div class="menu">
         <button class="btn" id="menuBtn" aria-haspopup="true" aria-expanded="false">메뉴</button>
@@ -230,6 +231,7 @@ footer { color: var(--faint); font-size: 12px; padding: 0 0 40px; }
     'History Unburied': '--hu',
     'Brand Turning Points': '--btp',
     'Machine History Files': '--mhf',
+    '인물덕후': '--imd',
   };
   const TH = { ctr_pct: [4, 2], intro30_pct: [65, 50], avg_viewed_pct: [35, 25] };
   const DOW = ['일', '월', '화', '수', '목', '금', '토'];
@@ -405,10 +407,17 @@ footer { color: var(--faint); font-size: 12px; padding: 0 0 40px; }
     const d = S.data;
     const lastRun = d.chRuns[d.chRuns.length - 1], prevRun = d.chRuns[d.chRuns.length - 2];
     const vRun = d.runs[d.runs.length - 1];
-    $('#kpis').innerHTML = d.channels.map((c) => {
+    const rowsOf = (name) => d.video_snapshots.filter((v) => v.channel === name && v.run_date === vRun);
+    const analyzed = d.channels.filter((c) => rowsOf(c.name).length);
+    const shown = analyzed.length ? analyzed : d.channels;
+    const left = d.channels.filter((c) => !shown.includes(c));
+    const lastSeen = (name) => d.video_snapshots.reduce((a, v) => (v.channel === name && v.run_date > a ? v.run_date : a), '');
+    $('#chSub').textContent = shown.map((c) => c.name).join(' · ');
+    const note = left.length ? `<div class="kpi-note">${fmtDate(vRun)} 분석에서 빠진 채널: ${left.map((c) => { const ls = lastSeen(c.name); return esc(c.name) + (ls ? ` (마지막 분석 ${fmtDate(ls)})` : ''); }).join(', ')}. 지난 수치는 지표 탭에서 그 날짜를 고르면 보여요.</div>` : '';
+    $('#kpis').innerHTML = shown.map((c) => {
       const cur = d.channel_snapshots.find((s) => s.channel === c.name && s.run_date === lastRun);
       const prev = prevRun ? d.channel_snapshots.find((s) => s.channel === c.name && s.run_date === prevRun) : null;
-      const rows = d.video_snapshots.filter((v) => v.channel === c.name && v.run_date === vRun);
+      const rows = rowsOf(c.name);
       const ctrMed = median(rows.filter((r) => (r.impressions ?? 0) >= 100 && r.ctr_pct != null).map((r) => r.ctr_pct));
       const avgMed = median(rows.filter((r) => (r.views ?? 0) >= 10 && r.avg_viewed_pct != null).map((r) => r.avg_viewed_pct));
       const sumViews = rows.reduce((a, r) => a + (r.views || 0), 0);
@@ -421,7 +430,7 @@ footer { color: var(--faint); font-size: 12px; padding: 0 0 40px; }
         <div class="row"><span>영상 <b>${rows.length}</b>편</span>${viewsTxt}${d28}</div>
         <div class="row"><span>클릭률 중앙값 <b>${ctrMed == null ? '–' : fmtPct(ctrMed)}</b></span><span>평균 조회율 중앙값 <b>${avgMed == null ? '–' : fmtPct(avgMed)}</b></span></div>
       </div>`;
-    }).join('');
+    }).join('') + note;
   }
 
   // Reports use '~' for ranges (5~10초, 23:15~23:22). Keep it as text instead of GFM strikethrough.
@@ -478,8 +487,8 @@ footer { color: var(--faint); font-size: 12px; padding: 0 0 40px; }
     { k: 'stage', label: '자동 판정', get: (r) => (stage(r) || ['', ''])[1] },
   ];
 
-  function chipsHtml(active, attr) {
-    return ['all', ...S.data.channels.map((c) => c.name)].map((n) =>
+  function chipsHtml(active, attr, names) {
+    return ['all', ...(names || S.data.channels.map((c) => c.name))].map((n) =>
       `<button type="button" class="chip ${active === n ? 'on' : ''}" ${attr}="${esc(n)}">${n === 'all' ? '전체' : `<span class="dot" style="background:${chColor(n)}"></span>${esc(n)}`}</button>`).join('');
   }
 
@@ -494,13 +503,15 @@ footer { color: var(--faint); font-size: 12px; padding: 0 0 40px; }
     if (!d.runs.length) { el.innerHTML = '<div class="card">아직 올라온 지표가 없어요.</div>'; return; }
     const runOpts = d.runs.slice().reverse().map((r) => `<option value="${r}" ${r === S.run ? 'selected' : ''}>${fmtDate(r)} 분석</option>`).join('');
     const hasPrev = d.runs.indexOf(S.run) > 0;
+    const runChs = d.channels.map((c) => c.name).filter((n) => d.video_snapshots.some((v) => v.channel === n && v.run_date === S.run));
+    if (S.ch !== 'all' && !runChs.includes(S.ch)) S.ch = 'all';
     el.innerHTML = `
-      <div class="toolbar">${chipsHtml(S.ch, 'data-ch')}<span class="spacer"></span><select id="runSel" aria-label="분석 날짜">${runOpts}</select></div>
+      <div class="toolbar">${chipsHtml(S.ch, 'data-ch', runChs)}<span class="spacer"></span><select id="runSel" aria-label="분석 날짜">${runOpts}</select></div>
       <div class="card">
         <h2>썸네일 클릭률 × 평균 조회율</h2>
         <p class="hint">점 크기는 조회수, 점선은 좋음 기준(클릭률 4%, 평균 조회율 35%)이에요. 노출 100회 미만 영상은 빼고 그렸고, 점을 누르면 영상 상세가 열려요.</p>
         <div id="scatter"><svg role="img" aria-label="클릭률과 평균 조회율 산점도"></svg><div class="tip"></div></div>
-        <div class="legend">${d.channels.map((c) => `<span><span class="dot" style="background:${chColor(c.name)}"></span>${esc(c.name)}</span>`).join('')}</div>
+        <div class="legend">${runChs.map((n) => `<span><span class="dot" style="background:${chColor(n)}"></span>${esc(n)}</span>`).join('')}</div>
       </div>
       <div class="card">
         <h2>영상별 지표</h2>
@@ -570,7 +581,7 @@ footer { color: var(--faint); font-size: 12px; padding: 0 0 40px; }
         if (!cs && !vs.length) continue;
         const ctrMed = median(vs.filter((r) => (r.impressions ?? 0) >= 100 && r.ctr_pct != null).map((r) => r.ctr_pct));
         const avgMed = median(vs.filter((r) => (r.views ?? 0) >= 10 && r.avg_viewed_pct != null).map((r) => r.avg_viewed_pct));
-        rows.push(`<tr><td><span class="dot" style="background:${chColor(c.name)}"></span> ${esc(c.name)}</td><td>${fmtDate(run)}</td><td>${fmtInt(cs?.subscribers)}</td><td>${cs?.lifetime_views != null ? fmtInt(cs.lifetime_views) : fmtInt(vs.reduce((a, r) => a + (r.views || 0), 0))}</td><td>${fmtInt(cs?.views_28d)}</td><td>${vs.length}</td><td>${ctrMed == null ? '–' : fmtPct(ctrMed)}</td><td>${avgMed == null ? '–' : fmtPct(avgMed)}</td></tr>`);
+        rows.push(`<tr><td><span class="dot" style="background:${chColor(c.name)}"></span> ${esc(c.name)}</td><td>${fmtDate(run)}</td><td>${fmtInt(cs?.subscribers)}</td><td>${cs?.lifetime_views != null ? fmtInt(cs.lifetime_views) : (vs.length ? fmtInt(vs.reduce((a, r) => a + (r.views || 0), 0)) : '미수집')}</td><td>${fmtInt(cs?.views_28d)}</td><td>${vs.length || '미수집'}</td><td>${ctrMed == null ? '–' : fmtPct(ctrMed)}</td><td>${avgMed == null ? '–' : fmtPct(avgMed)}</td></tr>`);
       }
     }
     $('#chTbl').innerHTML = `<thead><tr><th>채널</th><th>분석일</th><th>구독자</th><th>조회(평생 또는 영상 합계)</th><th>최근 28일 조회</th><th>영상 수</th><th>클릭률 중앙값</th><th>평균 조회율 중앙값</th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="8">아직 없어요.</td></tr>'}</tbody>`;
@@ -663,7 +674,7 @@ footer { color: var(--faint); font-size: 12px; padding: 0 0 40px; }
     const sortOpts = [['new', '최신순'], ['views', '조회수순'], ['ctr', '클릭률순'], ['avg', '평균 조회율순']]
       .map(([k, l]) => `<option value="${k}" ${S.vsort === k ? 'selected' : ''}>${l}</option>`).join('');
     el.innerHTML = `
-      <div class="toolbar">${chipsHtml(S.vch, 'data-vch')}<span class="spacer"></span><select id="vsort" aria-label="정렬">${sortOpts}</select><input type="search" id="vq" placeholder="제목·내용 검색" value="${esc(S.q)}" aria-label="영상 검색"></div>
+      <div class="toolbar">${chipsHtml(S.vch, 'data-vch', d.channels.map((c) => c.name).filter((n) => all.some((p) => p.channel === n)))}<span class="spacer"></span><select id="vsort" aria-label="정렬">${sortOpts}</select><input type="search" id="vq" placeholder="제목·내용 검색" value="${esc(S.q)}" aria-label="영상 검색"></div>
       <p class="small" style="margin:-4px 0 14px">주제·훅·본내용·썸네일·형식 비율·모션그래픽을 정리한 영상 ${list.length}편${list.length !== all.length ? ` (전체 ${all.length}편)` : ''}. 새 영상은 월·목 분석 때 추가돼요.</p>
       <div class="grid">${list.map((p) => {
         const snap = lastRun ? snapAt(p.video_id, lastRun) : null;
